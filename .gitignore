@@ -1,0 +1,11 @@
+.venv/
+dist/
+build/pyi/
+build/app.zip
+build/LICENSE.txt
+tests/work/
+__pycache__/
+*.pyc
+*.spec.bak
+build/build.log
+build/uninstall.exe

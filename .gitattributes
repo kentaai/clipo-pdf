@@ -1,0 +1,8 @@
+* text=auto
+*.bat text eol=crlf
+*.cs text eol=crlf
+*.manifest text eol=crlf
+*.ico binary
+*.png binary
+*.ttf binary
+*.traineddata binary
