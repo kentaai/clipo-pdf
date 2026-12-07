@@ -57,6 +57,11 @@ class Viewer {
 }
 
 // ───────────── items (edit + sign) ─────────────
+// angles are degrees, clockwise on screen (y grows downwards)
+const normDeg = (d) => { d = ((d % 360) + 360) % 360; return Math.abs(d - 360) < 1e-6 ? 0 : Math.round(d * 10) / 10; };
+const turn = (x, y, deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
+// Shift = steps of 15°; otherwise it sticks to 0/90/180/270 when close to them
+const snapDeg = (d, fine) => { d = normDeg(d); if (fine) return normDeg(Math.round(d / 15) * 15); const r = Math.round(d / 90) * 90; return Math.abs(d - r) < 4 ? normDeg(r) : d; };
 const Items = {
   list: [], sel: null, undo: [],
   reset() { this.list = []; this.sel = null; this.undo = []; },
@@ -74,6 +79,15 @@ const Items = {
     if (it.type === "line" || it.type === "arrow") { it.x1 += dx; it.x2 += dx; it.y1 += dy; it.y2 += dy; }
     else if (it.type === "pen") it.points = it.points.map((p) => [p[0] + dx, p[1] + dy]);
     else { it.x += dx; it.y += dy; }
+  },
+  isPath(it) { return it.type === "line" || it.type === "arrow" || it.type === "pen"; },
+  // turn an item by `deg` (clockwise, as seen on screen) around the centre c of its box.
+  // Boxes keep the angle in it.rot; lines, arrows and pen strokes get their points turned.
+  rotate(it, deg, c) {
+    if (!this.isPath(it)) { it.rot = normDeg((it.rot || 0) + deg); return; }
+    const t = (x, y) => { const [ox, oy] = turn(x - c.x, y - c.y, deg); return [c.x + ox, c.y + oy]; };
+    if (it.type === "pen") it.points = it.points.map((p) => t(p[0], p[1]));
+    else { [it.x1, it.y1] = t(it.x1, it.y1); [it.x2, it.y2] = t(it.x2, it.y2); }
   },
   // DOM for one item at the given scale
   node(it, s) {
@@ -117,25 +131,35 @@ const Items = {
       n.dataset.line = "1";
     }
     if (!n.dataset.line) n.insertAdjacentHTML("beforeend", `<span class="h nw"></span><span class="h ne"></span><span class="h sw"></span><span class="h se"></span>`);
-    n.insertAdjacentHTML("beforeend", `<button class="mini del-x" title="${esc(t("remove"))}">${icon("trash")}</button>`);
+    const rot = it.rot || 0, back = rot ? ` style="transform:rotate(${-rot}deg)"` : "";
+    n.insertAdjacentHTML("beforeend", `<span class="rot-stem"></span><span class="h rot" title="${esc(t("o_rotation"))}">${icon("rotate")}</span>
+      <button class="mini del-x" title="${esc(t("remove"))}"${back}>${icon("trash")}</button>`);
+    if (rot) n.style.transform = `rotate(${rot}deg)`;
     return n;
   },
 };
 
 // shared item editing (select / move / resize / draw) for the edit and sign workspaces
 function itemEditor(v, mode) {
-  const st = { tool: "select", draft: null };
+  const st = { tool: "select", draft: null, turning: null };
   const paint = () => {
     v.layer.innerHTML = "";
     for (const it of Items.list.filter((x) => x.page === v.cur)) {
       const n = Items.node(it, v.scale);
       if (it.id === Items.sel) n.classList.add("selected");
+      if (st.turning && st.turning.id === it.id) n.insertAdjacentHTML("beforeend",
+        `<span class="rot-badge" style="transform:translateX(-50%) rotate(${-(it.rot || 0)}deg)">${Math.round(st.turning.deg)}°</span>`);
       v.layer.appendChild(n);
     }
     v.layer.classList.toggle("drawing", st.tool !== "select");
     if (mode.onPaint) mode.onPaint();
   };
   v.cfg.onPage = paint; v.cfg.onLayout = paint;
+  // item box in page points; a text's size is read from how it is laid out on screen
+  const boxOf = (it) => {
+    const n = it.type === "text" && $(`.vitem[data-id="${it.id}"]`, v.layer);
+    return n ? { x: it.x, y: it.y, w: Math.max(1, n.offsetWidth / v.scale), h: Math.max(1, n.offsetHeight / v.scale) } : Items.bbox(it);
+  };
   const startEdit = (n, it) => {
     const tx = $(".txt", n); if (!tx) return;
     tx.contentEditable = "true"; tx.focus();
@@ -155,8 +179,12 @@ function itemEditor(v, mode) {
       const it = Items.get(node.dataset.id);
       if ($(".txt", node) && $(".txt", node).isContentEditable) return;
       Items.sel = it.id; paint(); mode.changed();
-      const handle = e.target.classList.contains("h") ? [...e.target.classList].find((c) => c.length === 2) : null;
-      const start = JSON.stringify(it), p0 = p, b0 = Items.bbox(it);
+      const hEl = e.target.closest(".h");
+      const handle = hEl ? (hEl.classList.contains("rot") ? "rot" : [...hEl.classList].find((c) => c.length === 2)) : null;
+      const start = JSON.stringify(it), p0 = p, b0 = boxOf(it), rot0 = Items.isPath(it) ? 0 : it.rot || 0;
+      const c0 = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
+      // a box resized in its own (unrotated) frame, shifted so the opposite corner stays where it is on the page
+      const keepCorner = (x, y, w, h) => { const [ox, oy] = turn(x + w / 2 - c0.x, y + h / 2 - c0.y, rot0); return { x: c0.x + ox - w / 2, y: c0.y + oy - h / 2 }; };
       let moved = false;
       v.layer.setPointerCapture(e.pointerId);
       v.layer.onpointermove = (m) => {
@@ -165,18 +193,34 @@ function itemEditor(v, mode) {
         if (!moved) { Items.undo.push(start); moved = true; }
         Object.assign(it, JSON.parse(start));
         if (!handle) Items.move(it, dx, dy);
-        else {
+        else if (handle === "rot") {
+          const a = (Math.atan2(q.y - c0.y, q.x - c0.x) - Math.atan2(p0.y - c0.y, p0.x - c0.x)) * 180 / Math.PI;
+          const deg = snapDeg(rot0 + a, m.shiftKey);
+          Items.rotate(it, deg - rot0, c0);
+          st.turning = { id: it.id, deg };
+        } else if (it.type === "text") {
+          // corners of a text scale its font size
+          const [lx, ly] = turn(dx, dy, -rot0);
+          const gx = handle.includes("e") ? lx : -lx, gy = handle.includes("s") ? ly : -ly;
+          let f = 1 + (gx * b0.w + gy * b0.h) / (b0.w * b0.w + b0.h * b0.h);
+          f = Math.max(4 / it.size, Math.min(200 / it.size, f));
+          const w = b0.w * f, h = b0.h * f;
+          Object.assign(it, keepCorner(handle.includes("w") ? b0.x + b0.w - w : b0.x, handle.includes("n") ? b0.y + b0.h - h : b0.y, w, h));
+          it.size = Math.round(it.size * f * 10) / 10;
+        } else {
+          const [lx, ly] = turn(dx, dy, -rot0);
           let { x, y, w, h } = b0;
-          if (handle.includes("e")) w = Math.max(6, b0.w + dx); if (handle.includes("s")) h = Math.max(6, b0.h + dy);
-          if (handle.includes("w")) { x = b0.x + Math.min(dx, b0.w - 6); w = b0.w - (x - b0.x); }
-          if (handle.includes("n")) { y = b0.y + Math.min(dy, b0.h - 6); h = b0.h - (y - b0.y); }
+          if (handle.includes("e")) w = Math.max(6, b0.w + lx); if (handle.includes("s")) h = Math.max(6, b0.h + ly);
+          if (handle.includes("w")) { x = b0.x + Math.min(lx, b0.w - 6); w = b0.w - (x - b0.x); }
+          if (handle.includes("n")) { y = b0.y + Math.min(ly, b0.h - 6); h = b0.h - (y - b0.y); }
           if (it.type === "image" && it.keepRatio !== false) { const r = b0.h / b0.w; if (handle.includes("n")) y = b0.y + b0.h - w * r; h = w * r; }
-          Object.assign(it, { x, y, w, h });
+          Object.assign(it, keepCorner(x, y, w, h), { w, h });
         }
         paint();
       };
       v.layer.onpointerup = () => { v.layer.onpointermove = null; v.layer.onpointerup = null;
-        if (!moved && it.type === "text") startEdit($(`.vitem[data-id="${it.id}"]`, v.layer), it); mode.changed(); };
+        if (st.turning) { st.turning = null; paint(); }
+        if (!moved && !handle && it.type === "text") startEdit($(`.vitem[data-id="${it.id}"]`, v.layer), it); mode.changed(); };
       return;
     }
     // creating
@@ -214,7 +258,7 @@ function itemEditor(v, mode) {
     if (e.key === "PageUp" || e.key === "ArrowLeft" && !Items.sel) v.show(v.cur - 1);
   };
   document.addEventListener("keydown", keys);
-  return { st, paint, setTool(tl) { st.tool = tl; Items.sel = null; paint(); } };
+  return { st, paint, boxOf, setTool(tl) { st.tool = tl; Items.sel = null; paint(); } };
 }
 
 // ───────────── Edit ─────────────
@@ -277,6 +321,11 @@ WS.editor = {
       html += `<div class="opt"><label>${esc(t("o_line_width"))}: <b id="wv">${target.width || 2}</b></label><input type="range" class="range" id="lw" min="1" max="12" value="${target.width || 2}"></div>`;
       if (kind === "rect" || kind === "ellipse") html += `<div class="opt"><label class="check ${target.fill ? "on" : ""}" id="fillc"><span class="box">${icon("check")}</span><span>${esc(t("o_fill"))}</span></label></div>`;
     }
+    if (it) html += `<div class="opt"><label>${esc(t("o_rotation"))}</label><div class="row rot-row">
+      ${Items.isPath(it) ? "" : `<input class="field" type="number" id="rdeg" min="-360" max="360" step="1" value="${Math.round((it.rot || 0) * 10) / 10}"><span class="deg">°</span>`}
+      <button class="btn" id="rleft" title="${esc(t("rotate_left"))}"><span class="flip">${icon("rotate")}</span>90°</button>
+      <button class="btn" id="rright" title="${esc(t("rotate_right"))}">${icon("rotate")}90°</button>
+      ${Items.isPath(it) ? "" : `<button class="btn ghost" id="r0" title="${esc(t("reset"))}">0°</button>`}</div></div>`;
     if (it && it.type === "image") html += `<div class="opt"><label>${esc(t("o_opacity"))}</label><input type="range" class="range" id="iop" min="10" max="100" value="${Math.round((it.opacity ?? 1) * 100)}"></div>`;
     if (it) html += `<div class="opt row"><button class="btn" id="dup">${esc(t("duplicate_all"))}</button><button class="btn danger" id="rm">${icon("trash")}</button></div>`;
     html += `<div class="opt"><div class="note">${esc(t("et_count", { n: Items.list.length }))}</div></div>`;
@@ -290,6 +339,11 @@ WS.editor = {
     if ($("#fi", box)) $("#fi", box).onclick = () => { apply((o) => (o.italic = !o.italic)); App.renderSide(); };
     if ($("#lw", box)) $("#lw", box).oninput = (e) => { $("#wv", box).textContent = e.target.value; apply((o) => (o.width = +e.target.value)); };
     if ($("#fillc", box)) $("#fillc", box).onclick = () => { apply((o) => (o.fill = o.fill ? null : (o.stroke || d.color))); App.renderSide(); };
+    const turnBy = (deg) => { const b = this.ed.boxOf(it); Items.snap(); Items.rotate(it, deg, { x: b.x + b.w / 2, y: b.y + b.h / 2 }); this.ed.paint(); App.renderSide(); };
+    if ($("#rleft", box)) $("#rleft", box).onclick = () => turnBy(-90);
+    if ($("#rright", box)) $("#rright", box).onclick = () => turnBy(90);
+    if ($("#r0", box)) $("#r0", box).onclick = () => turnBy(-(it.rot || 0));
+    if ($("#rdeg", box)) $("#rdeg", box).onchange = (e) => turnBy((+e.target.value || 0) - (it.rot || 0));
     if ($("#iop", box)) $("#iop", box).oninput = (e) => apply((o) => (o.opacity = e.target.value / 100));
     if ($("#rm", box)) $("#rm", box).onclick = () => { Items.remove(it.id); this.ed.paint(); App.renderSide(); };
     if ($("#dup", box)) $("#dup", box).onclick = () => { Items.snap();

@@ -27,8 +27,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Clipo PDF Setup")]
 [assembly: AssemblyProduct("Clipo PDF")]
 [assembly: AssemblyCopyright("© 2026 kentaai. MIT License")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace ClipoPdfSetup
 {
@@ -92,7 +92,7 @@ namespace ClipoPdfSetup
 
     static class Info
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Clipo PDF");
         public static string Exe { get { return Path.Combine(Dir, "ClipoPDF.exe"); } }
         public static string Uninst { get { return Path.Combine(Dir, "uninstall.exe"); } }

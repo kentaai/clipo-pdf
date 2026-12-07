@@ -247,6 +247,20 @@ def _image_of(src):
     return im
 
 
+def _item_centre(it, X, Y):
+    """Centre of an item's box in PDF coordinates (a text box is as wide as its longest line)."""
+    if it.get("type") == "text":
+        text = it.get("text") or ""
+        size = float(it.get("size") or 14)
+        fn = font_for(text, it.get("font", "Arial"), it.get("bold"), it.get("italic"))
+        lines = text.split("\n")
+        w_ = float(it.get("w") or 0) or max(pdfmetrics.stringWidth(l, fn, size) for l in lines)
+        h_ = len(lines) * size * 1.25
+    else:
+        w_, h_ = float(it.get("w") or 0), float(it.get("h") or 0)
+    return X(float(it["x"]) + w_ / 2), Y(float(it["y"]) + h_ / 2)
+
+
 def draw_items(c, items, vx, vy, vw, vh):
     """Items use points from the visible top-left corner of the page (the way the UI sees it)."""
     def X(v):
@@ -261,6 +275,13 @@ def draw_items(c, items, vx, vy, vw, vh):
         op = float(it.get("opacity", 1))
         c.setFillAlpha(op)
         c.setStrokeAlpha(op)
+        rot = float(it.get("rot") or 0) % 360
+        if rot and t not in ("line", "arrow", "pen"):
+            # turn around the item's centre; the UI angle is clockwise with y down, PDF y goes up
+            cx, cy = _item_centre(it, X, Y)
+            c.translate(cx, cy)
+            c.rotate(-rot)
+            c.translate(-cx, -cy)
         if t == "text":
             text = it.get("text") or ""
             size = float(it.get("size") or 14)

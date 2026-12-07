@@ -252,6 +252,18 @@ select.field option { background: var(--card); }
 .vitem .h.nw { left: -6px; top: -6px; cursor: nwse-resize; }
 .vitem .h.ne { right: -6px; top: -6px; cursor: nesw-resize; }
 .vitem .h.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.vitem .h.rot { left: 50%; bottom: -34px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; cursor: grab; display: none; place-items: center; color: var(--accent); }
+.vitem.selected .h.rot { display: grid; }
+.vitem .h.rot:active { cursor: grabbing; }
+.vitem .h.rot svg { width: 13px; height: 13px; pointer-events: none; }
+.vitem .rot-stem { position: absolute; left: 50%; bottom: -13px; width: 0; height: 12px; border-left: 1.5px solid var(--accent); display: none; pointer-events: none; }
+.vitem.selected .rot-stem { display: block; }
+.vitem .rot-badge { position: absolute; left: 50%; top: -30px; padding: 2px 7px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.rot-row { align-items: center; gap: 6px; }
+.rot-row .field { width: 70px; flex: none; }
+.rot-row .deg { margin-left: -4px; color: var(--fg3); }
+.rot-row .btn { flex: none; padding-left: 10px; padding-right: 10px; }
+.rot-row .flip svg { transform: scaleX(-1); display: block; }
 .vitem .del-x { position: absolute; top: -30px; right: -2px; display: none; }
 .vitem.selected .del-x { display: grid; }
 .vitem .txt { white-space: pre; outline: none; line-height: 1.25; cursor: text; min-width: 8px; }

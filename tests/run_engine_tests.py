@@ -136,6 +136,13 @@ def cases(a, b, s, scan_png, html):
             {"page": 2, "type": "image", "x": 40, "y": 40, "w": 150, "h": 50, "src": sig_png},
         ]}),
         ("sign", {"files": [F(a)], "items": [{"page": 3, "type": "image", "x": 380, "y": 700, "w": 150, "h": 50, "src": sig_png}]}),
+        ("edit", {"files": [F(a)], "items": [
+            {"page": 0, "type": "text", "x": 200, "y": 300, "text": "Rotated 30°\nПовёрнутый", "size": 20, "color": "#D0021B", "rot": 30},
+            {"page": 0, "type": "rect", "x": 100, "y": 500, "w": 200, "h": 60, "stroke": "#0055FF", "width": 2, "rot": 90},
+            {"page": 0, "type": "image", "x": 320, "y": 600, "w": 150, "h": 50, "src": sig_png, "rot": 315},
+        ]}),
+        ("sign", {"files": [F(a)], "items": [{"page": 3, "type": "image", "x": 380, "y": 700, "w": 150, "h": 50, "src": sig_png, "rot": -15},
+                                             {"page": 3, "type": "text", "x": 380, "y": 760, "text": "07.12.2026", "size": 13, "rot": 45}]}),
         ("redact", {"files": [F(a)], "terms": ["brown fox"], "areas": [{"page": 0, "x": 55, "y": 270, "w": 420, "h": 280}]}),
         ("compare", {"files": [F(a), F(b)]}),
         ("ocr", {"files": [F(s)], "langs": ["eng", "rus"]}),

@@ -18,7 +18,7 @@ from engine.common import (Cancelled, PDFIUM_LOCK, Progress, UserError, data_url
                            normalized_writer, open_reader, page_count, page_sizes, render_page, temp_path, write_pdf)
 
 APP_NAME = "Clipo PDF"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Clipo PDF")
 SETTINGS = os.path.join(DATA_DIR, "settings.json")

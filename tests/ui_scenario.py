@@ -139,6 +139,59 @@ def main():
         run_and_wait("10b_sign_done")
 
     @step
+    def rotate():
+        # real mouse drags on the rotation and corner handles of placed items
+        u32 = ctypes.windll.user32
+        hwnd = win.native.Handle.ToInt32()
+
+        def at(sel, dx=0.5, dy=0.5):
+            r = json.loads(js("JSON.stringify((()=>{const b=document.querySelector(%s).getBoundingClientRect();"
+                              "return [b.left+b.width*%f, b.top+b.height*%f, devicePixelRatio]})())" % (json.dumps(sel), dx, dy)))
+            pt = R()
+            u32.ClientToScreen(hwnd, ctypes.byref(pt))
+            return int(pt.l + r[0] * r[2]), int(pt.t + r[1] * r[2])
+
+        def drag(a, b, name=None):
+            u32.SetCursorPos(*a)
+            u32.mouse_event(2, 0, 0, 0, 0)
+            for k in range(1, 13):
+                u32.SetCursorPos(a[0] + (b[0] - a[0]) * k // 12, a[1] + (b[1] - a[1]) * k // 12)
+                time.sleep(0.03)
+            if name:
+                shot(name)
+            u32.mouse_event(4, 0, 0, 0, 0)
+            time.sleep(0.3)
+
+        open_tool("sign", [A])
+        time.sleep(1.5)
+        js("""(()=>{const cv=document.createElement('canvas');cv.width=900;cv.height=260;const c=cv.getContext('2d');
+              c.font="120px 'Segoe Script'";c.fillStyle='#1F3FBF';c.textBaseline='middle';c.fillText('Kentaai',30,130);
+              const url=trimCanvas(cv);const im=new Image();im.onload=()=>{const w=170,h=w*im.height/im.width;
+              const t=Items.add({type:'text',page:0,x:120,y:520,text:'07.12.2026',size:16,color:'#111111',font:'Arial',w:0,h:20});
+              const s=Items.add({type:'image',page:0,x:300,y:380,w,h,src:url});
+              window._rt=[s.id,t.id];WS.sign.ed.paint();App.renderSide();};im.src=url;})()""")
+        time.sleep(1)
+        shot("r01_selected")
+        sig, txt = json.loads(js("JSON.stringify(window._rt)"))
+        h = at('.vitem[data-id="%s"] .h.rot' % sig)
+        c = at('.vitem[data-id="%s"]' % sig)
+        # handle is straight below the centre; moving it to the right-hand side turns the item by about -90°+...
+        drag(h, (c[0] + (h[1] - c[1]), c[1] + (h[1] - c[1]) // 3), "r02_turning")
+        print("sig rot:", js("Items.get(%s).rot" % json.dumps(sig)), flush=True)
+        shot("r03_turned")
+        se = at('.vitem[data-id="%s"] .h.se' % sig)
+        drag(se, (se[0] + 40, se[1] + 40))
+        print("sig after resize:", js("JSON.stringify((({x,y,w,h,rot})=>({x,y,w,h,rot}))(Items.get(%s)))" % json.dumps(sig)), flush=True)
+        js("Items.sel=%s; WS.sign.ed.paint(); App.renderSide()" % json.dumps(txt))
+        time.sleep(0.3)
+        js("document.querySelector('#rright').click()")
+        js("document.querySelector('#rdeg').value='45'; document.querySelector('#rdeg').dispatchEvent(new Event('change'))")
+        drag(at('.vitem[data-id="%s"] .h.se' % txt), tuple(v + 25 for v in at('.vitem[data-id="%s"] .h.se' % txt)))
+        print("text:", js("JSON.stringify((({x,y,size,rot})=>({x,y,size,rot}))(Items.get(%s)))" % json.dumps(txt)), flush=True)
+        shot("r04_text")
+        run_and_wait("r05_done")
+
+    @step
     def sigpad():
         js("SigPad.open('sig')")
         time.sleep(1)
